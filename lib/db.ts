@@ -1,7 +1,7 @@
 import initSqlJs, { Database as SqlJsDatabase, SqlValue } from 'sql.js';
 import fs from 'fs';
 import path from 'path';
-import type { Player, Club, Position } from './types';
+import type { Player, Club, Position, Team, Fixture } from './types';
 import { POSITIONS, CALIDAD_OPTIONS, POTENCIAL_OPTIONS, MOMENTOS } from './playerGenerator';
 
 /* -------------------------------------------------------------------------
@@ -39,6 +39,16 @@ async function getDb(): Promise<SqlJsDatabase> {
     ? new sqlJsModule.Database(fs.readFileSync(dbPath))
     : new sqlJsModule.Database();
 
+  // Migración liviana: si la base ya existía con el esquema anterior (players.club_id,
+  // sin teams/fixtures), se descarta — es data de desarrollo y "Nueva carrera" la
+  // regenera igual. Evita que el proyecto quede roto para quienes ya tenían un manager.db.
+  const existingCols = database.exec("PRAGMA table_info(players)");
+  const hasOldSchema = existingCols.length > 0 &&
+    existingCols[0].values.some(row => row[1] === 'club_id');
+  if (hasOldSchema) {
+    database.run('DROP TABLE IF EXISTS players; DROP TABLE IF EXISTS clubs; DROP TABLE IF EXISTS teams; DROP TABLE IF EXISTS fixtures;');
+  }
+
   database.run(`
     CREATE TABLE IF NOT EXISTS clubs (
       id TEXT PRIMARY KEY,
@@ -48,9 +58,18 @@ async function getDb(): Promise<SqlJsDatabase> {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS teams (
+      id TEXT PRIMARY KEY,
+      carrera_id TEXT NOT NULL,
+      nombre TEXT NOT NULL,
+      es_usuario INTEGER NOT NULL,
+      perfil_key TEXT NOT NULL,
+      media INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS players (
       id TEXT PRIMARY KEY,
-      club_id TEXT NOT NULL,
+      team_id TEXT NOT NULL,
       nombre TEXT NOT NULL,
       edad INTEGER NOT NULL,
       position_code TEXT NOT NULL,
@@ -66,7 +85,22 @@ async function getDb(): Promise<SqlJsDatabase> {
       media INTEGER NOT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_players_club ON players(club_id);
+    CREATE TABLE IF NOT EXISTS fixtures (
+      id TEXT PRIMARY KEY,
+      carrera_id TEXT NOT NULL,
+      jornada INTEGER NOT NULL,
+      fecha TEXT NOT NULL,
+      home_team_id TEXT NOT NULL,
+      away_team_id TEXT NOT NULL,
+      jugado INTEGER NOT NULL DEFAULT 0,
+      goles_local INTEGER,
+      goles_visita INTEGER
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_players_team ON players(team_id);
+    CREATE INDEX IF NOT EXISTS idx_teams_carrera ON teams(carrera_id);
+    CREATE INDEX IF NOT EXISTS idx_fixtures_carrera ON fixtures(carrera_id);
+    CREATE INDEX IF NOT EXISTS idx_fixtures_jornada ON fixtures(carrera_id, jornada);
   `);
 
   globalThis.__sqlJsDb = database;
@@ -116,7 +150,7 @@ export function rowToPlayer(row: any): Player {
 
   return {
     id: row.id,
-    clubId: row.club_id,
+    teamId: row.team_id,
     nombre: row.nombre,
     edad: row.edad,
     position,
@@ -142,12 +176,39 @@ export function rowToClub(row: any): Club {
   };
 }
 
+export function rowToTeam(row: any): Team {
+  return {
+    id: row.id,
+    carreraId: row.carrera_id,
+    nombre: row.nombre,
+    esUsuario: !!row.es_usuario,
+    perfilKey: row.perfil_key,
+    media: row.media,
+  };
+}
+
+export function rowToFixture(row: any): Fixture {
+  return {
+    id: row.id,
+    carreraId: row.carrera_id,
+    jornada: row.jornada,
+    fecha: row.fecha,
+    homeTeamId: row.home_team_id,
+    awayTeamId: row.away_team_id,
+    jugado: !!row.jugado,
+    golesLocal: row.goles_local,
+    golesVisita: row.goles_visita,
+  };
+}
+
 export async function getCarreraActual(): Promise<{ club: Club; players: Player[] } | null> {
   const database = await getDb();
   const clubRow = queryOne(database, 'SELECT * FROM clubs ORDER BY created_at DESC LIMIT 1');
   if (!clubRow) return null;
   const club = rowToClub(clubRow);
-  const rows = queryAll(database, 'SELECT * FROM players WHERE club_id = :clubId', { ':clubId': club.id });
+  const teamRow = queryOne(database, 'SELECT * FROM teams WHERE carrera_id = :carreraId AND es_usuario = 1', { ':carreraId': club.id });
+  if (!teamRow) return { club, players: [] };
+  const rows = queryAll(database, 'SELECT * FROM players WHERE team_id = :teamId', { ':teamId': teamRow.id });
   return { club, players: rows.map(rowToPlayer) };
 }
 
@@ -155,4 +216,32 @@ export async function getJugador(id: string): Promise<Player | null> {
   const database = await getDb();
   const row = queryOne(database, 'SELECT * FROM players WHERE id = :id', { ':id': id });
   return row ? rowToPlayer(row) : null;
+}
+
+export async function getEquipos(carreraId: string): Promise<Team[]> {
+  const database = await getDb();
+  const rows = queryAll(database, 'SELECT * FROM teams WHERE carrera_id = :carreraId ORDER BY media DESC', { ':carreraId': carreraId });
+  return rows.map(rowToTeam);
+}
+
+export async function getEquipo(id: string): Promise<Team | null> {
+  const database = await getDb();
+  const row = queryOne(database, 'SELECT * FROM teams WHERE id = :id', { ':id': id });
+  return row ? rowToTeam(row) : null;
+}
+
+export async function getEquipoUsuario(carreraId: string): Promise<Team | null> {
+  const database = await getDb();
+  const row = queryOne(database, 'SELECT * FROM teams WHERE carrera_id = :carreraId AND es_usuario = 1', { ':carreraId': carreraId });
+  return row ? rowToTeam(row) : null;
+}
+
+export async function getCalendario(carreraId: string): Promise<Fixture[]> {
+  const database = await getDb();
+  const rows = queryAll(
+    database,
+    'SELECT * FROM fixtures WHERE carrera_id = :carreraId ORDER BY jornada ASC, fecha ASC',
+    { ':carreraId': carreraId }
+  );
+  return rows.map(rowToFixture);
 }

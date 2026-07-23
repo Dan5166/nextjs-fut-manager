@@ -67,7 +67,7 @@ export interface Perfil {
 
 export interface Player {
   id: string;
-  clubId: string;
+  teamId: string;
   nombre: string;
   edad: number;
   position: Position;
@@ -88,4 +88,25 @@ export interface Club {
   perfilKey: string;
   cantidad: number;
   createdAt: string;
+}
+
+export interface Team {
+  id: string;
+  carreraId: string;
+  nombre: string;
+  esUsuario: boolean;
+  perfilKey: string;
+  media: number;
+}
+
+export interface Fixture {
+  id: string;
+  carreraId: string;
+  jornada: number;
+  fecha: string;
+  homeTeamId: string;
+  awayTeamId: string;
+  jugado: boolean;
+  golesLocal: number | null;
+  golesVisita: number | null;
 }

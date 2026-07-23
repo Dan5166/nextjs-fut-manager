@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Sparkles, Users, Shield } from 'lucide-react';
+import { Sparkles, Users, Shield, Trophy } from 'lucide-react';
 import { crearCarrera } from '@/lib/actions';
 import { PERFILES } from '@/lib/playerGenerator';
 
@@ -9,6 +9,7 @@ export default function NuevaCarreraPage() {
   const [clubName, setClubName] = useState('Club Deportivo Andes');
   const [cantidad, setCantidad] = useState(23);
   const [perfilKey, setPerfilKey] = useState('profesional');
+  const [numEquipos, setNumEquipos] = useState(16);
   const perfil = PERFILES[perfilKey];
 
   return (
@@ -19,12 +20,14 @@ export default function NuevaCarreraPage() {
       </div>
       <h1 className="text-2xl font-semibold text-emerald-50 mb-1">Arma tu plantel</h1>
       <p className="text-sm text-emerald-200/50 mb-8">
-        Definí el club y el generador arma el plantel completo con ADN, Mentalidad, Tendencias y Atributos para cada jugador.
+        Definí el club y el generador arma el plantel completo con ADN, Mentalidad, Tendencias y Atributos para cada
+        jugador — junto con el resto de la liga y su calendario.
       </p>
 
       <form action={crearCarrera}>
         <input type="hidden" name="cantidad" value={cantidad} />
         <input type="hidden" name="perfilKey" value={perfilKey} />
+        <input type="hidden" name="numEquipos" value={numEquipos} />
 
         <label className="block text-xs uppercase tracking-wide text-emerald-200/50 mb-2">Nombre del club</label>
         <input
@@ -42,6 +45,18 @@ export default function NuevaCarreraPage() {
           onChange={e => setCantidad(Number(e.target.value))}
           className="w-full accent-amber-500 mb-8"
         />
+
+        <label className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-emerald-200/50 mb-2">
+          <Trophy size={12} /> Equipos en la liga <span className="font-mono text-amber-400">{numEquipos}</span>
+        </label>
+        <input
+          type="range" min={8} max={20} step={2} value={numEquipos}
+          onChange={e => setNumEquipos(Number(e.target.value))}
+          className="w-full accent-amber-500 mb-2"
+        />
+        <p className="text-xs text-emerald-200/40 mb-8">
+          Se generan {numEquipos - 1} equipos rivales (con su propio plantel) y el calendario de todos contra todos, ida y vuelta.
+        </p>
 
         <label className="block text-xs uppercase tracking-wide text-emerald-200/50 mb-3">Perfil de plantilla</label>
         <div className="grid grid-cols-2 gap-3 mb-8">

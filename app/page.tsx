@@ -1,6 +1,6 @@
 import Link from 'next/link';
-import { Sparkles, Users, ArrowRight, ShieldCheck } from 'lucide-react';
-import { getCarreraActual } from '@/lib/db';
+import { Sparkles, Users, ArrowRight, ShieldCheck, Trophy, CalendarDays } from 'lucide-react';
+import { getCarreraActual, getEquipos, getCalendario } from '@/lib/db';
 import { PERFILES } from '@/lib/playerGenerator';
 import MomentoBadge from '@/components/MomentoBadge';
 
@@ -18,7 +18,7 @@ export default async function HomePage() {
           <h1 className="text-3xl font-semibold text-emerald-50 mb-3">Arma tu club desde cero</h1>
           <p className="text-sm text-emerald-200/50 mb-8">
             Elige el perfil de tu plantilla y el generador crea cada jugador con su propio ADN, Mentalidad,
-            Tendencias y Atributos.
+            Tendencias y Atributos — junto con el resto de la liga y su calendario.
           </p>
           <Link
             href="/carrera/nueva"
@@ -32,6 +32,18 @@ export default async function HomePage() {
   }
 
   const { club, players } = carrera;
+  const [equipos, calendario] = await Promise.all([
+    getEquipos(club.id),
+    getCalendario(club.id),
+  ]);
+
+  const userTeam = equipos.find(t => t.esUsuario);
+  const posicionLiga = userTeam ? equipos.findIndex(t => t.id === userTeam.id) + 1 : null;
+  const nombrePorEquipo = new Map(equipos.map(t => [t.id, t.nombre]));
+  const proximoPartido = userTeam
+    ? calendario.find(f => !f.jugado && (f.homeTeamId === userTeam.id || f.awayTeamId === userTeam.id))
+    : undefined;
+
   const mediaPlantel = Math.round(players.reduce((s, p) => s + p.atributos.media, 0) / players.length);
   const porLinea = ['Portero', 'Defensa', 'Medio', 'Ataque'].map(linea => ({
     linea,
@@ -49,7 +61,28 @@ export default async function HomePage() {
       <p className="text-sm text-emerald-200/50 mb-8">
         Perfil {PERFILES[club.perfilKey].label} · {players.length} jugadores · Media del plantel{' '}
         <span className="font-mono text-amber-400">{mediaPlantel}</span>
+        {posicionLiga && (
+          <> · <span className="font-mono text-amber-400">{posicionLiga}°</span> de {equipos.length} en la liga</>
+        )}
       </p>
+
+      {proximoPartido && (
+        <Link
+          href="/calendario"
+          className="flex items-center justify-between rounded-lg border border-emerald-900 bg-emerald-950/40 p-4 mb-4 hover:border-amber-600 transition"
+        >
+          <div>
+            <div className="text-[10px] uppercase tracking-wide text-emerald-200/50 mb-1">
+              Próximo partido — Jornada {proximoPartido.jornada}
+            </div>
+            <div className="text-sm text-emerald-50">
+              {nombrePorEquipo.get(proximoPartido.homeTeamId)} <span className="text-emerald-200/40">vs</span>{' '}
+              {nombrePorEquipo.get(proximoPartido.awayTeamId)}
+            </div>
+          </div>
+          <CalendarDays size={18} className="text-amber-400" />
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
         {porLinea.map(({ linea, count }) => (
@@ -79,12 +112,24 @@ export default async function HomePage() {
         </Link>
       )}
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Link
           href="/plantel"
           className="flex-1 inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-emerald-950 font-semibold rounded-lg px-5 py-3 text-sm transition"
         >
-          <Users size={16} /> Ver plantel completo
+          <Users size={16} /> Ver plantel
+        </Link>
+        <Link
+          href="/liga"
+          className="flex-1 inline-flex items-center justify-center gap-2 border border-emerald-900 text-emerald-200/70 hover:text-amber-400 hover:border-emerald-700 rounded-lg px-5 py-3 text-sm transition"
+        >
+          <Trophy size={16} /> Liga
+        </Link>
+        <Link
+          href="/calendario"
+          className="flex-1 inline-flex items-center justify-center gap-2 border border-emerald-900 text-emerald-200/70 hover:text-amber-400 hover:border-emerald-700 rounded-lg px-5 py-3 text-sm transition"
+        >
+          <CalendarDays size={16} /> Calendario
         </Link>
         <Link
           href="/carrera/nueva"

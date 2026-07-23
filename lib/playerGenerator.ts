@@ -288,7 +288,7 @@ function determineMomento(edad: number, mentalidad: Record<string, number>): Mom
   return MOMENTOS.find(x => x.id === id)!;
 }
 
-export function generatePlayer(clubId: string, position: Position, perfil: Perfil): Player {
+export function generatePlayer(teamId: string, position: Position, perfil: Perfil): Player {
   const { activeAxes, activePoleSet, mentalidad } = generateAdnMentalidad();
   const tendenciasBase = computeTendenciasBase(mentalidad, activePoleSet);
   const calidadKey = weightedPick(perfil.calidad);
@@ -302,7 +302,7 @@ export function generatePlayer(clubId: string, position: Position, perfil: Perfi
 
   return {
     id: randomUUID(),
-    clubId,
+    teamId,
     nombre: `${pick(NOMBRES)} ${pick(APELLIDOS)}`,
     edad, position, calidadTier, potencialTier, potencial, momento,
     activeAxes, activePoles: [...activePoleSet], mentalidad, tendenciasBase, atributos,
@@ -327,11 +327,43 @@ function buildPositionPlan(n: number): string[] {
   return plan;
 }
 
-export function generateSquad(clubId: string, cantidad: number, perfilKey: string): Player[] {
+export function generateSquad(teamId: string, cantidad: number, perfilKey: string): Player[] {
   const perfil = PERFILES[perfilKey];
   const plan = buildPositionPlan(cantidad);
   return plan.map(code => {
     const position = POSITIONS.find(p => p.code === code)!;
-    return generatePlayer(clubId, position, perfil);
+    return generatePlayer(teamId, position, perfil);
   });
+}
+
+/* =========================================================================
+   NOMBRES DE EQUIPOS RIVALES — para la liga generada junto con la carrera
+   ========================================================================= */
+
+const CIUDADES = [
+  'Andes', 'Río Claro', 'Puerto Nuevo', 'Cordillera', 'Valle Verde', 'San Bernardo',
+  'Los Álamos', 'Bahía Azul', 'Monte Real', 'Costa Brava', 'Nueva Esperanza',
+  'El Progreso', 'Santa Rosa', 'Villa Alegre', 'Cerro Alto', 'Las Palmas',
+  'Pueblo Libre', 'San Martín', 'La Frontera', 'Alto Hospicio', 'Punta Norte',
+  'Loma Dorada', 'San Cristóbal', 'Los Robles', 'Vista Hermosa',
+];
+const PREFIJOS_CLUB = ['Club Deportivo', 'Deportes', 'Unión', 'Atlético', 'Real', 'CD', 'Sporting', 'Independiente'];
+
+// Genera `cantidad` nombres de equipo distintos entre sí (ciudad única por equipo).
+export function generateTeamNames(cantidad: number): string[] {
+  const ciudades = shuffledIndices(CIUDADES.length).slice(0, cantidad).map(i => CIUDADES[i]);
+  return ciudades.map(ciudad => `${pick(PREFIJOS_CLUB)} ${ciudad}`);
+}
+
+// Perfil aleatorio para un equipo rival: sesgado alrededor del perfil del club del usuario,
+// para que la liga tenga variedad pero no quede completamente desbalanceada.
+const PERFIL_ORDEN = ['amateur', 'semipro', 'profesional', 'elite'];
+export function randomRivalPerfilKey(perfilUsuarioKey: string): string {
+  const idx = PERFIL_ORDEN.indexOf(perfilUsuarioKey);
+  const pesos: Record<string, number> = {};
+  PERFIL_ORDEN.forEach((key, i) => {
+    const dist = Math.abs(i - idx);
+    pesos[key] = dist === 0 ? 45 : dist === 1 ? 25 : 5;
+  });
+  return weightedPick(pesos);
 }
