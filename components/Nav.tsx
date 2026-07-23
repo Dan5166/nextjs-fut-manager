@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Users, Trophy, CalendarDays } from 'lucide-react';
+import { Home, Users, Trophy, CalendarDays, PlayCircle } from 'lucide-react';
 
 const LINKS = [
   { href: '/', label: 'Inicio', icon: Home },
+  { href: '/semana', label: 'Semana', icon: PlayCircle },
   { href: '/plantel', label: 'Plantel', icon: Users },
   { href: '/liga', label: 'Liga', icon: Trophy },
   { href: '/calendario', label: 'Calendario', icon: CalendarDays },

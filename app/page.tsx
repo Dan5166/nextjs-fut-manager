@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Sparkles, Users, ArrowRight, ShieldCheck, Trophy, CalendarDays } from 'lucide-react';
+import { Sparkles, Users, ArrowRight, ShieldCheck, Trophy, PlayCircle } from 'lucide-react';
 import { getCarreraActual, getEquipos, getCalendario } from '@/lib/db';
 import { PERFILES } from '@/lib/playerGenerator';
 import MomentoBadge from '@/components/MomentoBadge';
@@ -68,7 +68,7 @@ export default async function HomePage() {
 
       {proximoPartido && (
         <Link
-          href="/calendario"
+          href="/semana"
           className="flex items-center justify-between rounded-lg border border-emerald-900 bg-emerald-950/40 p-4 mb-4 hover:border-amber-600 transition"
         >
           <div>
@@ -80,7 +80,7 @@ export default async function HomePage() {
               {nombrePorEquipo.get(proximoPartido.awayTeamId)}
             </div>
           </div>
-          <CalendarDays size={18} className="text-amber-400" />
+          <PlayCircle size={18} className="text-amber-400" />
         </Link>
       )}
 
@@ -114,22 +114,22 @@ export default async function HomePage() {
 
       <div className="flex flex-wrap gap-3">
         <Link
-          href="/plantel"
+          href="/semana"
           className="flex-1 inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-400 text-emerald-950 font-semibold rounded-lg px-5 py-3 text-sm transition"
         >
-          <Users size={16} /> Ver plantel
+          <PlayCircle size={16} /> Ir a la semana
+        </Link>
+        <Link
+          href="/plantel"
+          className="flex-1 inline-flex items-center justify-center gap-2 border border-emerald-900 text-emerald-200/70 hover:text-amber-400 hover:border-emerald-700 rounded-lg px-5 py-3 text-sm transition"
+        >
+          <Users size={16} /> Plantel
         </Link>
         <Link
           href="/liga"
           className="flex-1 inline-flex items-center justify-center gap-2 border border-emerald-900 text-emerald-200/70 hover:text-amber-400 hover:border-emerald-700 rounded-lg px-5 py-3 text-sm transition"
         >
           <Trophy size={16} /> Liga
-        </Link>
-        <Link
-          href="/calendario"
-          className="flex-1 inline-flex items-center justify-center gap-2 border border-emerald-900 text-emerald-200/70 hover:text-amber-400 hover:border-emerald-700 rounded-lg px-5 py-3 text-sm transition"
-        >
-          <CalendarDays size={16} /> Calendario
         </Link>
         <Link
           href="/carrera/nueva"

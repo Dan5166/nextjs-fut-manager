@@ -36,6 +36,8 @@ export interface PotencialTier {
 export interface Momento {
   id: string;
   label: string;
+  factor: number;
+  isDecline: boolean;
 }
 
 export interface Tendencia {
@@ -80,6 +82,7 @@ export interface Player {
   mentalidad: Record<string, number>;
   tendenciasBase: Tendencia[];
   atributos: Atributos;
+  xp: Record<string, number>; // XP acumulado por sub-atributo desde el inicio de temporada
 }
 
 export interface Club {
@@ -88,6 +91,7 @@ export interface Club {
   perfilKey: string;
   cantidad: number;
   createdAt: string;
+  ultimaJornadaEntrenada: number; // última jornada para la que ya se usó el entrenamiento semanal
 }
 
 export interface Team {

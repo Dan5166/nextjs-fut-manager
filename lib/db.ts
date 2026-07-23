@@ -39,12 +39,18 @@ async function getDb(): Promise<SqlJsDatabase> {
     ? new sqlJsModule.Database(fs.readFileSync(dbPath))
     : new sqlJsModule.Database();
 
-  // Migración liviana: si la base ya existía con el esquema anterior (players.club_id,
-  // sin teams/fixtures), se descarta — es data de desarrollo y "Nueva carrera" la
-  // regenera igual. Evita que el proyecto quede roto para quienes ya tenían un manager.db.
-  const existingCols = database.exec("PRAGMA table_info(players)");
-  const hasOldSchema = existingCols.length > 0 &&
-    existingCols[0].values.some(row => row[1] === 'club_id');
+  // Migración liviana: si la base ya existía con un esquema anterior (sin las columnas
+  // que necesita el ciclo semanal, o con el esquema previo a teams/fixtures), se descarta
+  // — es data de desarrollo y "Nueva carrera" la regenera igual.
+  const existingPlayerCols = database.exec("PRAGMA table_info(players)");
+  const playerColNames = existingPlayerCols.length > 0 ? existingPlayerCols[0].values.map(row => row[1]) : [];
+  const existingClubCols = database.exec("PRAGMA table_info(clubs)");
+  const clubColNames = existingClubCols.length > 0 ? existingClubCols[0].values.map(row => row[1]) : [];
+
+  const hasOldSchema =
+    (playerColNames.length > 0 && (playerColNames.includes('club_id') || !playerColNames.includes('xp'))) ||
+    (clubColNames.length > 0 && !clubColNames.includes('ultima_jornada_entrenada'));
+
   if (hasOldSchema) {
     database.run('DROP TABLE IF EXISTS players; DROP TABLE IF EXISTS clubs; DROP TABLE IF EXISTS teams; DROP TABLE IF EXISTS fixtures;');
   }
@@ -55,7 +61,8 @@ async function getDb(): Promise<SqlJsDatabase> {
       nombre TEXT NOT NULL,
       perfil_key TEXT NOT NULL,
       cantidad INTEGER NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      ultima_jornada_entrenada INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS teams (
@@ -82,7 +89,8 @@ async function getDb(): Promise<SqlJsDatabase> {
       mentalidad TEXT NOT NULL,
       tendencias_base TEXT NOT NULL,
       atributos TEXT NOT NULL,
-      media INTEGER NOT NULL
+      media INTEGER NOT NULL,
+      xp TEXT NOT NULL DEFAULT '{}'
     );
 
     CREATE TABLE IF NOT EXISTS fixtures (
@@ -163,6 +171,7 @@ export function rowToPlayer(row: any): Player {
     mentalidad: JSON.parse(row.mentalidad),
     tendenciasBase: JSON.parse(row.tendencias_base),
     atributos: JSON.parse(row.atributos),
+    xp: JSON.parse(row.xp ?? '{}'),
   };
 }
 
@@ -173,6 +182,7 @@ export function rowToClub(row: any): Club {
     perfilKey: row.perfil_key,
     cantidad: row.cantidad,
     createdAt: row.created_at,
+    ultimaJornadaEntrenada: row.ultima_jornada_entrenada ?? 0,
   };
 }
 
@@ -244,4 +254,81 @@ export async function getCalendario(carreraId: string): Promise<Fixture[]> {
     { ':carreraId': carreraId }
   );
   return rows.map(rowToFixture);
+}
+
+/* -------------------------------------------------------------------------
+   CICLO SEMANAL — avanzar semana, entrenar, jugar la jornada
+   ------------------------------------------------------------------------- */
+
+// Próxima jornada sin jugar (o null si la temporada ya terminó).
+export async function getProximaJornada(carreraId: string): Promise<number | null> {
+  const database = await getDb();
+  const row = queryOne(
+    database,
+    'SELECT MIN(jornada) as jornada FROM fixtures WHERE carrera_id = :carreraId AND jugado = 0',
+    { ':carreraId': carreraId }
+  );
+  return row && row.jornada !== null ? row.jornada : null;
+}
+
+export async function getFixturesDeJornada(carreraId: string, jornada: number): Promise<Fixture[]> {
+  const database = await getDb();
+  const rows = queryAll(
+    database,
+    'SELECT * FROM fixtures WHERE carrera_id = :carreraId AND jornada = :jornada',
+    { ':carreraId': carreraId, ':jornada': jornada }
+  );
+  return rows.map(rowToFixture);
+}
+
+// Últimos resultados jugados de un equipo (para mostrar su historial reciente).
+export async function getResultadosEquipo(carreraId: string, teamId: string, limite = 5): Promise<Fixture[]> {
+  const database = await getDb();
+  const rows = queryAll(
+    database,
+    `SELECT * FROM fixtures
+     WHERE carrera_id = :carreraId AND jugado = 1 AND (home_team_id = :teamId OR away_team_id = :teamId)
+     ORDER BY jornada DESC LIMIT :limite`,
+    { ':carreraId': carreraId, ':teamId': teamId, ':limite': limite }
+  );
+  return rows.map(rowToFixture);
+}
+
+export function guardarResultadoFixture(
+  database: SqlJsDatabase,
+  fixtureId: string,
+  golesLocal: number,
+  golesVisita: number
+) {
+  runStatement(
+    database,
+    'UPDATE fixtures SET jugado = 1, goles_local = :golesLocal, goles_visita = :golesVisita WHERE id = :id',
+    { ':id': fixtureId, ':golesLocal': golesLocal, ':golesVisita': golesVisita }
+  );
+}
+
+// Vuelca los cambios de un jugador (atributos/media/xp) después de entrenar o jugar.
+export function guardarProgresoJugador(database: SqlJsDatabase, player: Player) {
+  runStatement(
+    database,
+    'UPDATE players SET atributos = :atributos, media = :media, xp = :xp WHERE id = :id',
+    {
+      ':id': player.id,
+      ':atributos': JSON.stringify(player.atributos),
+      ':media': player.atributos.media,
+      ':xp': JSON.stringify(player.xp),
+    }
+  );
+}
+
+export function marcarEntrenamientoSemana(database: SqlJsDatabase, carreraId: string, jornada: number) {
+  runStatement(
+    database,
+    'UPDATE clubs SET ultima_jornada_entrenada = :jornada WHERE id = :id',
+    { ':id': carreraId, ':jornada': jornada }
+  );
+}
+
+export function actualizarMediaEquipo(database: SqlJsDatabase, teamId: string, media: number) {
+  runStatement(database, 'UPDATE teams SET media = :media WHERE id = :id', { ':id': teamId, ':media': media });
 }

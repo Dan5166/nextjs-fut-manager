@@ -138,14 +138,14 @@ const GK_CLASICO_POLES = ['Disciplinado', 'Cauteloso', 'Reflexivo'];
 const GK_LIBERO_POLES = ['Valiente', 'Instintivo', 'Creativo'];
 
 export const MOMENTOS: Momento[] = [
-  { id: 'emergente', label: 'Emergente' },
-  { id: 'crecimiento', label: 'En crecimiento' },
-  { id: 'explosion', label: 'Explosión' },
-  { id: 'consolidacion', label: 'Consolidación' },
-  { id: 'prime', label: 'Prime' },
-  { id: 'declive_temprano', label: 'Declive temprano' },
-  { id: 'declive', label: 'Declive' },
-  { id: 'veterano', label: 'Veterano resistente' },
+  { id: 'emergente', label: 'Emergente', factor: 0.6, isDecline: false },
+  { id: 'crecimiento', label: 'En crecimiento', factor: 1.0, isDecline: false },
+  { id: 'explosion', label: 'Explosión', factor: 2.2, isDecline: false },
+  { id: 'consolidacion', label: 'Consolidación', factor: 0.4, isDecline: false },
+  { id: 'prime', label: 'Prime', factor: 0.0, isDecline: false },
+  { id: 'declive_temprano', label: 'Declive temprano', factor: -1.3, isDecline: true },
+  { id: 'declive', label: 'Declive', factor: -1.0, isDecline: true },
+  { id: 'veterano', label: 'Veterano resistente', factor: -0.4, isDecline: true },
 ];
 
 const NOMBRES = ['Matías','Joaquín','Benjamín','Vicente','Agustín','Tomás','Cristóbal','Ignacio','Diego','Felipe',
@@ -258,18 +258,32 @@ function generateAtributos(position: Position, calidadTier: CalidadTier, activeP
       });
       sub[name] = clamp(Math.round(value));
     });
-    categorias[cat] = { weight: weightLabel, mean: Math.round(categoryMean), sub };
+    // `mean` queda en 0 acá a propósito: `categoryMean` es solo la media objetivo con la
+    // que se sortean los sub-atributos, no su promedio real. recomputeMedia() la llena.
+    categorias[cat] = { weight: weightLabel, mean: 0, sub };
   });
 
+  const media = 0; // se calcula abajo con recomputeMedia, después de armar categorias
+  const atributos: Atributos = { isGK, gkStyle, categorias, media };
+  recomputeMedia(atributos);
+  return atributos;
+}
+
+// Recalcula la media de cada categoría (promedio plano de sus sub-atributos) y la media
+// global, que sí pondera cada categoría por su relevancia en la posición (Alto=×3,
+// Medio=×1.5, Bajo=×0). Reusado tanto al generar como cuando un atributo sube/baja de
+// nivel por XP durante la temporada — si no, los números de la ficha quedarían clavados
+// en su valor de generación mientras los sub-atributos de abajo se mueven.
+export function recomputeMedia(atributos: Atributos): void {
   const CATEGORY_WEIGHT_NUM: Record<string, number> = { Alto: 3, Medio: 1.5, Bajo: 0 };
   let weightedSum = 0, weightUnits = 0;
-  Object.values(categorias).forEach(c => {
+  Object.values(atributos.categorias).forEach(c => {
+    const vals = Object.values(c.sub);
+    c.mean = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
     const wNum = CATEGORY_WEIGHT_NUM[c.weight] ?? 1;
-    Object.values(c.sub).forEach(v => { weightedSum += v * wNum; weightUnits += wNum; });
+    vals.forEach(v => { weightedSum += v * wNum; weightUnits += wNum; });
   });
-  const media = weightUnits ? Math.round(weightedSum / weightUnits) : 0;
-
-  return { isGK, gkStyle, categorias, media };
+  atributos.media = weightUnits ? Math.round(weightedSum / weightUnits) : 0;
 }
 
 function determineMomento(edad: number, mentalidad: Record<string, number>): Momento {
@@ -306,6 +320,7 @@ export function generatePlayer(teamId: string, position: Position, perfil: Perfi
     nombre: `${pick(NOMBRES)} ${pick(APELLIDOS)}`,
     edad, position, calidadTier, potencialTier, potencial, momento,
     activeAxes, activePoles: [...activePoleSet], mentalidad, tendenciasBase, atributos,
+    xp: {},
   };
 }
 
